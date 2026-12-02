@@ -1,0 +1,655 @@
+<!DOCTYPE html>
+<html lang="ta">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#02070d">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>ஐமேக்ஸ் AI</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Tamil:wght@400;600;700&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#02070d;--c:#3fe0ff;--c2:#8ff1ff;--ink:#e6f8ff;--mut:#7fb0c4;
+  --line:rgba(63,224,255,.30);--glass:rgba(3,20,32,.74);--bad:#ff8080;
+  --sc:63,224,255; /* state colour (r,g,b) – changes with body[data-st] */
+}
+body[data-st=connecting]{--sc:160,220,255}
+body[data-st=listening]{--sc:70,255,182}
+body[data-st=speaking]{--sc:255,184,74}
+
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family:"Rajdhani","Noto Sans Tamil",system-ui,sans-serif;font-size:16px;overflow:hidden}
+button{font:inherit;color:inherit;border:0;cursor:pointer;background:none}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--c2);outline-offset:2px}
+
+#app{display:flex;flex-direction:column;height:100dvh;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)}
+
+/* ---------- header ---------- */
+header{display:flex;align-items:center;gap:10px;padding:10px 14px 12px;z-index:5;position:relative}
+header::after{content:"";position:absolute;left:14px;right:14px;bottom:0;height:1px;background:linear-gradient(90deg,transparent,var(--line) 20%,var(--line) 80%,transparent)}
+.brand{display:flex;align-items:center;gap:10px;flex:1;min-width:0}
+.glyph{width:26px;height:26px;flex:none;border-radius:50%;border:1.5px solid var(--c);position:relative;box-shadow:0 0 12px rgba(63,224,255,.5),inset 0 0 8px rgba(63,224,255,.4)}
+.glyph::before{content:"";position:absolute;inset:6px;border-radius:50%;background:var(--c);box-shadow:0 0 10px var(--c)}
+header h1{font-size:22px;margin:0;font-weight:700;letter-spacing:.04em;color:var(--c2);text-shadow:0 0 14px rgba(63,224,255,.55);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#chip{font-size:14px;font-weight:600;padding:4px 12px;border-radius:99px;background:rgba(var(--sc),.08);border:1px solid rgba(var(--sc),.5);color:rgb(var(--sc));white-space:nowrap;transition:color .3s,border-color .3s,background .3s}
+#vchip{font-size:13px;padding:3px 9px;border-radius:99px;background:rgba(70,255,182,.1);border:1px solid rgba(70,255,182,.5);color:#8dffd0;display:none}
+#vchip.bad{background:rgba(255,100,100,.1);border-color:rgba(255,120,120,.55);color:var(--bad)}
+
+/* round glass buttons */
+.ib{width:52px;height:52px;border-radius:50%;font-size:21px;display:grid;place-items:center;flex:none;
+  background:radial-gradient(circle at 50% 35%,rgba(63,224,255,.16),rgba(3,20,32,.85) 70%);
+  border:1px solid var(--line);box-shadow:inset 0 0 12px rgba(63,224,255,.14);transition:box-shadow .2s,border-color .2s,transform .15s}
+.ib:active{transform:scale(.93)}
+.ib.on{border-color:var(--c2);background:radial-gradient(circle at 50% 35%,rgba(63,224,255,.5),rgba(5,60,82,.9) 72%);box-shadow:0 0 18px rgba(63,224,255,.65),inset 0 0 14px rgba(143,241,255,.4)}
+header .ib{width:42px;height:42px;font-size:18px}
+
+/* ---------- stage: the hologram ---------- */
+#stage{flex:1;position:relative;overflow:hidden;background:radial-gradient(ellipse at 50% 42%,#073047 0,#03111b 46%,#02070d 80%)}
+#stage::before{content:"";position:absolute;inset:0;z-index:0;pointer-events:none;
+  background-image:linear-gradient(rgba(63,224,255,.07) 1px,transparent 1px),linear-gradient(90deg,rgba(63,224,255,.07) 1px,transparent 1px);
+  background-size:38px 38px;
+  -webkit-mask-image:radial-gradient(ellipse at 50% 42%,#000 0,transparent 72%);mask-image:radial-gradient(ellipse at 50% 42%,#000 0,transparent 72%)}
+#stage::after{content:"";position:absolute;inset:0;z-index:7;pointer-events:none;
+  background:repeating-linear-gradient(0deg,rgba(143,241,255,.045) 0,rgba(143,241,255,.045) 1px,transparent 1px,transparent 3px)}
+#cam{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:none;filter:saturate(.7) contrast(1.05) brightness(.72) hue-rotate(-8deg)}
+#stage.cam #cam{display:block}
+#stage.cam::before{opacity:.5}
+#vig{position:absolute;inset:0;z-index:1;pointer-events:none;background:radial-gradient(ellipse at 50% 42%,transparent 40%,rgba(2,7,13,.75) 100%)}
+#hud{position:absolute;inset:0;width:100%;height:100%;z-index:2;pointer-events:none}
+#stage.cam #hud{mix-blend-mode:screen}
+
+#mic{position:absolute;z-index:4;left:50%;top:42%;width:92px;height:92px;margin:-46px 0 0 -46px;border-radius:50%;font-size:30px;display:grid;place-items:center;
+  border:1px solid rgba(var(--sc),.85);
+  background:radial-gradient(circle at 50% 36%,rgba(var(--sc),.5),rgba(var(--sc),.16) 55%,rgba(2,14,22,.94) 100%);
+  box-shadow:0 0 30px rgba(var(--sc),.6),inset 0 0 24px rgba(var(--sc),.35);
+  transition:box-shadow .3s,background .3s,border-color .3s}
+body[data-st=connecting] #mic{animation:pulse 1s infinite}
+body[data-st=listening] #mic{animation:pulse 2s infinite}
+body[data-st=speaking] #mic{animation:pulse .6s infinite}
+@keyframes pulse{50%{transform:scale(1.07)}}
+
+#cursor{position:absolute;width:30px;height:30px;margin:-15px 0 0 -15px;border-radius:50%;border:1.5px solid var(--c2);background:rgba(63,224,255,.15);box-shadow:0 0 12px var(--c);display:none;pointer-events:none;z-index:9}
+#cursor::after{content:"";position:absolute;inset:11px;border-radius:50%;background:var(--c2)}
+#cursor.pinch{background:rgba(63,224,255,.75)}
+
+/* conversation log */
+#log{position:absolute;left:12px;right:12px;bottom:8px;max-height:25%;overflow:auto;display:flex;flex-direction:column;gap:6px;z-index:3;pointer-events:none;
+  -webkit-mask-image:linear-gradient(transparent,#000 22%);mask-image:linear-gradient(transparent,#000 22%)}
+.ln{font-size:16px;line-height:1.4;padding:6px 12px;max-width:92%;background:rgba(3,22,34,.78);border-left:2px solid var(--c);border-radius:0 12px 12px 0;backdrop-filter:blur(4px);color:#d6f5ff}
+.ln.u{align-self:flex-end;border-left:0;border-right:2px solid #7dffcf;border-radius:12px 0 0 12px;background:rgba(5,44,52,.8);color:#d8fff0}
+.ln.s{align-self:center;border:0;border-radius:99px;font-size:14px;color:var(--mut);background:rgba(3,22,34,.6);padding:3px 12px}
+
+/* ---------- floating holo panel ---------- */
+#panel{position:absolute;width:min(88vw,430px);max-height:62%;display:none;flex-direction:column;background:linear-gradient(180deg,rgba(6,38,56,.82),rgba(3,20,32,.88));
+  border:1px solid rgba(63,224,255,.5);border-radius:6px 22px 6px 22px;
+  box-shadow:0 0 34px rgba(63,224,255,.32),inset 0 0 26px rgba(63,224,255,.1);backdrop-filter:blur(7px);z-index:6;touch-action:none}
+#panel::before,#panel::after{content:"";position:absolute;width:18px;height:18px;pointer-events:none;border:2px solid var(--c2)}
+#panel::before{left:-4px;top:-4px;border-right:0;border-bottom:0}
+#panel::after{right:-4px;bottom:-4px;border-left:0;border-top:0}
+#panel.show{display:flex;animation:holo .45s steps(7) 1}
+@keyframes holo{0%{opacity:0;transform:scaleY(.04)}40%{opacity:.9}55%{opacity:.35}100%{opacity:1;transform:none}}
+#ph{display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid rgba(63,224,255,.28);cursor:grab}
+#pt{flex:1;font-weight:700;color:var(--c2);font-size:17px;letter-spacing:.03em}
+#px,#pc{background:rgba(63,224,255,.1);border:1px solid var(--line);border-radius:8px;padding:4px 11px;font-size:14px}
+#pb{padding:12px;overflow:auto;font-size:16px;line-height:1.55;white-space:pre-wrap;word-break:break-word;touch-action:pan-y}
+#pb pre{margin:0;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px;white-space:pre-wrap;color:#bff6ff}
+#pb img{width:100%;border-radius:10px;display:block;border:1px solid var(--line)}
+.bub{max-width:80%;padding:7px 10px;border-radius:10px;margin:5px 0;background:rgba(18,64,84,.7);white-space:pre-wrap}
+.bub.me{margin-left:auto;background:rgba(11,100,78,.7)}
+.bub b{display:block;font-size:12px;color:#8fd0ff;margin-bottom:2px}
+
+/* action buttons (call / whatsapp / maps ...) */
+#acts{display:flex;flex-direction:column;gap:8px;padding:0 14px;z-index:5}
+#acts a{display:block;text-align:center;text-decoration:none;color:#021018;font-weight:700;padding:12px;font-size:17px;
+  background:linear-gradient(135deg,#8ff1ff,#2cc6e8);
+  clip-path:polygon(14px 0,100% 0,100% calc(100% - 14px),calc(100% - 14px) 100%,0 100%,0 14px);
+  filter:drop-shadow(0 0 10px rgba(63,224,255,.6))}
+#acts .d{font-size:13px;font-weight:500;display:block;opacity:.75}
+
+/* ---------- footer ---------- */
+footer{display:flex;align-items:center;justify-content:center;gap:34px;padding:12px 10px 14px;z-index:5;position:relative}
+footer::before{content:"";position:absolute;left:14px;right:14px;top:0;height:1px;background:linear-gradient(90deg,transparent,var(--line) 20%,var(--line) 80%,transparent)}
+
+#toast{position:fixed;left:50%;top:calc(66px + env(safe-area-inset-top));transform:translateX(-50%);background:rgba(3,22,34,.94);border:1px solid var(--c);box-shadow:0 0 18px rgba(63,224,255,.4);padding:9px 16px;border-radius:12px;z-index:30;display:none;max-width:90vw;font-size:15px;text-align:center}
+
+/* ---------- settings sheet ---------- */
+#sheet{position:fixed;inset:0;background:rgba(2,7,13,.97);z-index:20;display:none;overflow:auto;padding:calc(14px + env(safe-area-inset-top)) 18px 40px;
+  background-image:linear-gradient(rgba(63,224,255,.05) 1px,transparent 1px),linear-gradient(90deg,rgba(63,224,255,.05) 1px,transparent 1px);background-size:38px 38px}
+#sheet.show{display:block}
+#sheet h2{margin:4px 0 16px;color:var(--c2);font-size:24px;text-shadow:0 0 14px rgba(63,224,255,.5)}
+.f{margin:0 0 14px}
+.f label{display:block;font-size:14px;color:var(--mut);margin-bottom:4px}
+.f input[type=text],.f input[type=password],.f select{width:100%;padding:11px 12px;border-radius:8px;border:1px solid var(--line);background:rgba(4,26,40,.85);color:var(--ink);font:inherit;font-size:16px}
+.f.c{display:flex;align-items:center;gap:10px}
+.f.c label{margin:0;color:var(--ink);font-size:16px}
+.f input[type=checkbox]{width:22px;height:22px;accent-color:#3fe0ff}
+.f input[type=range]{accent-color:#3fe0ff}
+.f small{display:block;color:#6f9bb0;margin-top:4px;font-size:13px;line-height:1.4}
+.btn{padding:12px 20px;border-radius:10px;background:linear-gradient(135deg,#8ff1ff,#2cc6e8);color:#021018;font-weight:700;font-size:16px;box-shadow:0 0 16px rgba(63,224,255,.45)}
+.btn.g{background:rgba(63,224,255,.1);color:var(--ink);border:1px solid var(--line);box-shadow:none}
+hr{border:0;border-top:1px solid var(--line);margin:16px 0}
+
+@media (prefers-reduced-motion:reduce){
+  body[data-st] #mic{animation:none}
+  #panel.show{animation:none}
+}
+</style>
+</head>
+<body data-st="idle">
+<div id="app">
+  <header>
+    <div class="brand"><span class="glyph" aria-hidden="true"></span><h1 id="title">ஐமேக்ஸ்</h1></div>
+    <span id="vchip"></span>
+    <span id="chip">தயார்</span>
+    <button class="ib" id="bset" aria-label="Settings">⚙</button>
+  </header>
+  <div id="stage">
+    <video id="cam" playsinline muted autoplay></video>
+    <div id="vig"></div>
+    <canvas id="hud"></canvas>
+    <button id="mic" aria-label="Talk">🎙</button>
+    <div id="cursor"></div>
+    <div id="panel">
+      <div id="ph"><div id="pt"></div><button id="pc">Copy</button><button id="px">✕</button></div>
+      <div id="pb"></div>
+    </div>
+    <div id="log"></div>
+  </div>
+  <div id="acts"></div>
+  <footer>
+    <button class="ib" id="bcam" aria-label="Camera">📷</button>
+    <button class="ib" id="bmode" aria-label="Translate">🌐</button>
+    <button class="ib" id="bwake" aria-label="Wake">👂</button>
+  </footer>
+</div>
+<div id="toast"></div>
+
+<div id="sheet">
+  <h2>Settings</h2>
+  <div class="f"><label>Gemini API key</label><input type="password" id="s_key" autocomplete="off" placeholder="AIza… / AQ.…"><small>இந்த key உங்க phone browser-லயே மட்டும் சேமிக்கப்படும். இந்த file-ல key இல்ல.</small></div>
+  <div class="f"><label>AI பேர் (பேர் மாத்து)</label><input type="text" id="s_name"></div>
+  <div class="f"><label>Voice</label><select id="s_voice"></select></div>
+  <div class="f"><label>Mode</label><select id="s_mode"><option value="assist">உதவியாளர்</option><option value="translate">Live மொழிபெயர்ப்பு</option></select></div>
+  <div class="f"><label>மொழிபெயர்ப்பு: தமிழ் ↔ ?</label><input type="text" id="s_target"></div>
+  <hr>
+  <div class="f c"><input type="checkbox" id="s_vcheck"><label for="s_vcheck">என் குரலுக்கு மட்டும் பதில் (voice check)</label></div>
+  <div class="f"><button class="btn g" id="b_enroll">என் குரலை பதிவு பண்ணு</button><small id="vp_state"></small></div>
+  <div class="f"><label>Voice check கடுமை: <span id="thr_v"></span></label><input type="range" id="s_thr" min="0.70" max="0.99" step="0.01" style="width:100%"><small>Basic filter தான். 100% பாதுகாப்பு இல்ல, recording-ஐ ஏத்துக்கலாம். Phone lock-ஐ நம்புங்க.</small></div>
+  <hr>
+  <div class="f c"><input type="checkbox" id="s_hands"><label for="s_hands">AR கை tracking (camera-ல)</label></div>
+  <div class="f"><label>Camera</label><select id="s_facing"><option value="environment">பின் camera</option><option value="user">முன் camera</option></select></div>
+  <div class="f c"><input type="checkbox" id="s_search"><label for="s_search">Google Search பயன்படுத்து</label></div>
+  <hr>
+  <div class="f"><label>Live model</label><input type="text" id="s_model"><small>வேலை செய்யலன்னா app தானே மத்த model-களை முயற்சி பண்ணும்.</small></div>
+  <div class="f"><label>Image model</label><input type="text" id="s_img"></div>
+  <button class="btn" id="b_close">சேமி & மூடு</button>
+</div>
+
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const DEF={key:'',name:'ஐமேக்ஸ்',voice:'Kore',model:'gemini-3.8-live',imgModel:'gemini-2.5-flash-image',mode:'assist',target:'English',vcheck:false,thr:0.9,wake:false,facing:'environment',hands:true,search:true,good:null};
+let S=Object.assign({},DEF), VP=null;
+try{S=Object.assign({},DEF,JSON.parse(localStorage.getItem('imax_s')||'{}'))}catch(e){}
+try{VP=JSON.parse(localStorage.getItem('imax_vp')||'null')}catch(e){}
+const save=()=>{try{localStorage.setItem('imax_s',JSON.stringify(S))}catch(e){}};
+const saveVP=()=>{try{localStorage.setItem('imax_vp',JSON.stringify(VP))}catch(e){}};
+
+/* ---------- UI helpers ---------- */
+let live=false, ready=false;
+const STT={idle:'தயார்',connecting:'இணைக்கிறேன்…',listening:'கேட்கிறேன்',speaking:'பேசுகிறேன்'};
+function setState(s){document.body.dataset.st=s;$('chip').textContent=STT[s]||s}
+let toastT=null;
+function toast(t,ms){const e=$('toast');e.textContent=t;e.style.display='block';clearTimeout(toastT);toastT=setTimeout(()=>e.style.display='none',ms||3500)}
+function addLine(cls,text){const d=document.createElement('div');d.className='ln '+cls;d.textContent=text;const l=$('log');l.appendChild(d);while(l.children.length>8)l.removeChild(l.firstChild);l.scrollTop=l.scrollHeight;return d}
+let curU=null,curA=null;
+function refreshTitle(){$('title').textContent=S.name;document.title=S.name+' AI';$('bmode').classList.toggle('on',S.mode==='translate');$('bwake').classList.toggle('on',!!S.wake)}
+
+/* ---------- Panel (floating screen) ---------- */
+const panel=$('panel');
+let panelPos=null;
+function placePanel(x,y){const st=$('stage').getBoundingClientRect();const w=panel.offsetWidth,h=panel.offsetHeight;x=Math.max(-w+60,Math.min(st.width-60,x));y=Math.max(0,Math.min(st.height-50,y));panel.style.left=x+'px';panel.style.top=y+'px';panelPos={x,y}}
+function showPanel(o){
+  $('pt').textContent=o.title||'';const b=$('pb');b.textContent='';b.dataset.raw=o.kind==='image'?'':(o.content||'');
+  const kind=o.kind||'text',c=o.content||'';
+  if(kind==='code'){const p=document.createElement('pre');p.textContent=c;b.appendChild(p)}
+  else if(kind==='image'){const i=document.createElement('img');i.src=c;b.appendChild(i)}
+  else if(kind==='whatsapp'){
+    c.split('\n').filter(Boolean).forEach(line=>{const m=line.match(/^([^:]{1,30}):\s*(.*)$/);const who=m?m[1]:'';const txt=m?m[2]:line;const d=document.createElement('div');d.className='bub'+(/^(me|நான்|i)$/i.test(who.trim())?' me':'');if(who){const bb=document.createElement('b');bb.textContent=who;d.appendChild(bb)}d.appendChild(document.createTextNode(txt));b.appendChild(d)})
+  }
+  else if(kind==='list'){c.split('\n').filter(Boolean).forEach(line=>{const d=document.createElement('div');d.textContent='• '+line.replace(/^[-*•]\s*/,'');b.appendChild(d)})}
+  else b.textContent=c;
+  $('pc').style.display=kind==='image'?'none':'';
+  panel.classList.add('show');
+  if(!panelPos){const st=$('stage').getBoundingClientRect();placePanel((st.width-panel.offsetWidth)/2,18)}
+  else placePanel(panelPos.x,panelPos.y);
+}
+$('px').onclick=()=>panel.classList.remove('show');
+$('pc').onclick=async()=>{try{await navigator.clipboard.writeText($('pb').dataset.raw||$('pb').textContent);toast('Copy ஆச்சு')}catch(e){toast('Copy ஆகல')}};
+(function(){let d=null;const h=$('ph');
+  h.addEventListener('pointerdown',e=>{if(e.target.closest('button'))return;const st=$('stage').getBoundingClientRect();d={dx:e.clientX-st.left-panelPos.x,dy:e.clientY-st.top-panelPos.y};h.setPointerCapture(e.pointerId)});
+  h.addEventListener('pointermove',e=>{if(d){const st=$('stage').getBoundingClientRect();placePanel(e.clientX-st.left-d.dx,e.clientY-st.top-d.dy)}});
+  h.addEventListener('pointerup',()=>d=null);
+})();
+function addAction(label,url,desc){const a=document.createElement('a');a.href=url;a.rel='noopener';const t=document.createElement('span');t.textContent=label;a.appendChild(t);if(desc){const s=document.createElement('span');s.className='d';s.textContent=desc;a.appendChild(s)}a.onclick=()=>setTimeout(()=>a.remove(),400);$('acts').appendChild(a);while($('acts').children.length>3)$('acts').removeChild($('acts').firstChild)}
+
+/* ---------- Audio out ---------- */
+let outCtx=null,nextT=0,outSrcs=[];
+function ensureOut(){if(!outCtx){const AC=window.AudioContext||window.webkitAudioContext;try{outCtx=new AC({sampleRate:24000})}catch(e){outCtx=new AC()}}if(outCtx.state==='suspended')outCtx.resume();return outCtx}
+function playPCM(b64){
+  const ctx=ensureOut();const bin=atob(b64);const n=bin.length>>1;if(!n)return;
+  const buf=ctx.createBuffer(1,n,24000);const ch=buf.getChannelData(0);
+  for(let i=0;i<n;i++){let v=bin.charCodeAt(2*i)|(bin.charCodeAt(2*i+1)<<8);if(v&0x8000)v-=0x10000;ch[i]=v/32768}
+  const src=ctx.createBufferSource();src.buffer=buf;src.connect(ctx.destination);
+  const now=ctx.currentTime;if(nextT<now+0.03)nextT=now+0.06;src.start(nextT);nextT+=buf.duration;
+  outSrcs.push(src);src.onended=()=>{outSrcs=outSrcs.filter(s=>s!==src);if(!outSrcs.length&&live&&ready)setState('listening')};
+  setState('speaking');
+}
+function stopPlay(){const a=outSrcs;outSrcs=[];a.forEach(s=>{try{s.stop()}catch(e){}});nextT=0}
+function beep(){try{const c=ensureOut();for(let i=0;i<3;i++){const o=c.createOscillator(),g=c.createGain();o.frequency.value=880;g.gain.value=.15;o.connect(g);g.connect(c.destination);o.start(c.currentTime+i*.4);o.stop(c.currentTime+i*.4+.2)}}catch(e){}try{navigator.vibrate&&navigator.vibrate([300,150,300,150,300])}catch(e){}}
+
+/* ---------- Mic capture ---------- */
+const WORKLET="class P extends AudioWorkletProcessor{constructor(){super();this.b=new Float32Array(512);this.i=0}process(inp){const x=inp[0]&&inp[0][0];if(x){for(let k=0;k<x.length;k++){this.b[this.i++]=x[k];if(this.i===512){this.port.postMessage(this.b.slice(0));this.i=0}}}return true}}registerProcessor('cap',P);";
+let micCtx=null,micStream=null,micNode=null,onChunk=null;
+let rsQ=[],rsPos=0,rsOut=[];
+function feedMic(f){
+  if(micCtx.sampleRate===16000){onChunk&&onChunk(f);return}
+  const ratio=micCtx.sampleRate/16000;for(let i=0;i<f.length;i++)rsQ.push(f[i]);
+  while(rsPos+1<rsQ.length){const i=Math.floor(rsPos),fr=rsPos-i;rsOut.push(rsQ[i]*(1-fr)+rsQ[i+1]*fr);rsPos+=ratio;if(rsOut.length>=512){onChunk&&onChunk(Float32Array.from(rsOut));rsOut=[]}}
+  const drop=Math.floor(rsPos);if(drop>0){rsQ=rsQ.slice(drop);rsPos-=drop}
+}
+async function startMic(cb){
+  onChunk=cb;if(micStream)return;
+  micStream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
+  const AC=window.AudioContext||window.webkitAudioContext;
+  try{micCtx=new AC({sampleRate:16000})}catch(e){micCtx=new AC()}
+  const url=URL.createObjectURL(new Blob([WORKLET],{type:'application/javascript'}));
+  await micCtx.audioWorklet.addModule(url);
+  const src=micCtx.createMediaStreamSource(micStream);
+  micNode=new AudioWorkletNode(micCtx,'cap');micNode.port.onmessage=e=>feedMic(e.data);
+  const mute=micCtx.createGain();mute.gain.value=0;src.connect(micNode);micNode.connect(mute);mute.connect(micCtx.destination);
+  if(micCtx.state==='suspended')await micCtx.resume();
+}
+function stopMic(){onChunk=null;try{micNode&&micNode.disconnect()}catch(e){}try{micStream&&micStream.getTracks().forEach(t=>t.stop())}catch(e){}try{micCtx&&micCtx.close()}catch(e){}micNode=micStream=micCtx=null;rsQ=[];rsPos=0;rsOut=[]}
+function f32ToB64(f){const i16=new Int16Array(f.length);for(let i=0;i<f.length;i++){const s=Math.max(-1,Math.min(1,f[i]));i16[i]=s<0?s*32768:s*32767}const u8=new Uint8Array(i16.buffer);let bin='';for(let i=0;i<u8.length;i++)bin+=String.fromCharCode(u8[i]);return btoa(bin)}
+
+/* ---------- Basic voice check (spectral shape + pitch) ---------- */
+const NB=20,hann=Float32Array.from({length:512},(_,i)=>0.5-0.5*Math.cos(2*Math.PI*i/511));
+const EDG=(()=>{const e=[];let p=2;for(let i=0;i<=NB;i++){let v=Math.round(3*Math.pow(224/3,i/NB));if(v<=p)v=p+1;e.push(v);p=v}return e})();
+function fft(re,im){const n=re.length;for(let i=1,j=0;i<n;i++){let bit=n>>1;for(;j&bit;bit>>=1)j^=bit;j^=bit;if(i<j){let t=re[i];re[i]=re[j];re[j]=t;t=im[i];im[i]=im[j];im[j]=t}}
+  for(let len=2;len<=n;len<<=1){const ang=-2*Math.PI/len,wr=Math.cos(ang),wi=Math.sin(ang),h=len>>1;for(let i=0;i<n;i+=len){let cr=1,ci=0;for(let k=0;k<h;k++){const a=i+k,b=a+h;const xr=re[b]*cr-im[b]*ci,xi=re[b]*ci+im[b]*cr;re[b]=re[a]-xr;im[b]=im[a]-xi;re[a]+=xr;im[a]+=xi;const nc=cr*wr-ci*wi;ci=cr*wi+ci*wr;cr=nc}}}}
+const hist=new Float32Array(1024);
+function pitch(){const N=1024,M=320;let e0=0;for(let i=0;i<N-M;i++)e0+=hist[i]*hist[i];if(e0<1e-3)return 0;const R=new Float32Array(M+2);let best=0;for(let lag=40;lag<=M;lag++){let c=0,e1=0;for(let i=0;i<N-M;i++){const y=hist[i+lag];c+=hist[i]*y;e1+=y*y}R[lag]=c/Math.sqrt(e0*e1+1e-9);if(R[lag]>best)best=R[lag]}if(best<0.55)return 0;for(let lag=41;lag<M;lag++){if(R[lag]>=0.92*best&&R[lag]>=R[lag-1]&&R[lag]>=R[lag+1])return 16000/lag}return 0}
+function analyze(f){
+  hist.copyWithin(0,512);hist.set(f,512);
+  let s=0;for(let i=0;i<512;i++)s+=f[i]*f[i];const rms=Math.sqrt(s/512);
+  if(rms<0.012)return{voiced:false};
+  const re=new Float32Array(512),im=new Float32Array(512);for(let i=0;i<512;i++)re[i]=f[i]*hann[i];fft(re,im);
+  const v=new Array(NB);let m=0;for(let b=0;b<NB;b++){let p=0;for(let k=EDG[b];k<EDG[b+1];k++)p+=re[k]*re[k]+im[k]*im[k];v[b]=Math.log(p/(EDG[b+1]-EDG[b])+1e-9);m+=v[b]}
+  m/=NB;for(let b=0;b<NB;b++)v[b]-=m;
+  return{voiced:true,vec:v,f0:pitch()};
+}
+const meanVec=a=>{const o=new Array(NB).fill(0);a.forEach(v=>{for(let i=0;i<NB;i++)o[i]+=v[i]});return o.map(x=>x/a.length)};
+const cosv=(a,b)=>{let d=0,x=0,y=0;for(let i=0;i<a.length;i++){d+=a[i]*b[i];x+=a[i]*a[i];y+=b[i]*b[i]}return d/Math.sqrt(x*y+1e-12)};
+const median=a=>{const s=a.slice().sort((p,q)=>p-q);return s.length?s[s.length>>1]:0};
+const VG={fr:[],f0:[],last:0,pre:[],ok:false,uiT:0};
+function vgReset(){VG.fr=[];VG.f0=[];VG.last=0;VG.pre=[];VG.ok=false}
+function vgProcess(f){
+  const now=performance.now(),ft=analyze(f);let sim=null;
+  if(ft.voiced){VG.fr.push(ft.vec);if(VG.fr.length>25)VG.fr.shift();if(ft.f0){VG.f0.push(ft.f0);if(VG.f0.length>25)VG.f0.shift()}
+    if(VG.fr.length>=10){sim=cosv(meanVec(VG.fr),VP.vec);let ok=sim>=S.thr;if(ok&&VP.f0&&VG.f0.length>=5){ok=Math.abs(Math.log2(median(VG.f0)/VP.f0))<=0.3}if(ok)VG.last=now}}
+  const ver=now-VG.last<1500;const out=[];
+  if(ver){if(!VG.ok){VG.pre.forEach(c=>out.push(c));VG.pre=[]}out.push(f)}else{VG.pre.push(f);if(VG.pre.length>25)VG.pre.shift();out.push(new Float32Array(512))}
+  VG.ok=ver;
+  if(now-VG.uiT>250){VG.uiT=now;const c=$('vchip');c.style.display='inline-block';c.className=ver?'':'bad';c.textContent=(ver?'🔒 ✓ ':'🔒 ✗ ')+(sim!==null?sim.toFixed(2):'')}
+  return out;
+}
+let enrolling=false;
+async function enroll(){
+  if(live){toast('முதல்ல session-ஐ நிறுத்துங்க');return}
+  if(enrolling)return;enrolling=true;
+  const fr=[],f0=[];let left=7;
+  try{
+    await startMic(f=>{const a=analyze(f);if(a.voiced){fr.push(a.vec);if(a.f0)f0.push(a.f0)}});
+  }catch(e){toast('Mic அனுமதி வேணும்');enrolling=false;return}
+  $('b_enroll').disabled=true;
+  const iv=setInterval(()=>{$('vp_state').textContent='தொடர்ந்து பேசுங்க… '+left+' வினாடி';left--;
+    if(left<0){clearInterval(iv);stopMic();enrolling=false;$('b_enroll').disabled=false;
+      if(fr.length<60){$('vp_state').textContent='போதுமான குரல் கிடைக்கல. மறுபடி, இன்னும் சத்தமா/நீளமா பேசுங்க.';return}
+      const pv=meanVec(fr);const sims=[];for(let i=0;i+25<=fr.length;i+=5)sims.push(cosv(meanVec(fr.slice(i,i+25)),pv));
+      sims.sort((a,b)=>a-b);const p10=sims[Math.floor(sims.length*0.1)]||0.9;
+      VP={vec:pv,f0:median(f0)};saveVP();S.thr=Math.max(0.8,Math.min(0.97,+(p10-0.02).toFixed(2)));save();syncSheet();
+      $('vp_state').textContent='குரல் பதிவு ஆச்சு ✓';}
+  },1000);
+}
+
+/* ---------- Tools ---------- */
+const FD=[
+ {name:'show_screen',description:'Show something on the floating screen in the app: a task, list, notes, code, or a WhatsApp-style chat. Use whenever the user asks to see/show something.',parameters:{type:'OBJECT',properties:{title:{type:'STRING'},kind:{type:'STRING',enum:['text','list','code','whatsapp']},content:{type:'STRING',description:'For list: one item per line. For whatsapp: lines like "Name: message", use "me:" for the user.'}},required:['title','kind','content']}},
+ {name:'call_phone',description:'Prepare a phone call. A button appears; the user must tap it.',parameters:{type:'OBJECT',properties:{number:{type:'STRING'},name:{type:'STRING'}},required:['number']}},
+ {name:'send_whatsapp',description:'Prepare a WhatsApp message. A button appears; the user must tap it and press send in WhatsApp. number is optional (with country code, e.g. 919876543210).',parameters:{type:'OBJECT',properties:{text:{type:'STRING'},number:{type:'STRING'}},required:['text']}},
+ {name:'send_sms',description:'Prepare an SMS. A button appears; the user must tap it.',parameters:{type:'OBJECT',properties:{number:{type:'STRING'},text:{type:'STRING'}},required:['number','text']}},
+ {name:'open_website',description:'Prepare to open a website (https only). A button appears; the user must tap it.',parameters:{type:'OBJECT',properties:{url:{type:'STRING'}},required:['url']}},
+ {name:'open_maps',description:'Prepare to open Google Maps for a place or directions query.',parameters:{type:'OBJECT',properties:{query:{type:'STRING'}},required:['query']}},
+ {name:'set_timer',description:'Start a countdown timer inside the app (works while the app is open). Also use for reminders in minutes.',parameters:{type:'OBJECT',properties:{seconds:{type:'NUMBER'},label:{type:'STRING'}},required:['seconds']}},
+ {name:'set_alarm',description:'Prepare an alarm in the phone Clock app (24h hour). A button appears; the user must tap it.',parameters:{type:'OBJECT',properties:{hour:{type:'NUMBER'},minute:{type:'NUMBER'},label:{type:'STRING'}},required:['hour','minute']}},
+ {name:'generate_image',description:'Generate an image from a text prompt and show it on the floating screen. Write the prompt in English.',parameters:{type:'OBJECT',properties:{prompt:{type:'STRING'}},required:['prompt']}}
+];
+const digits=s=>String(s||'').replace(/[^\d+]/g,'');
+async function genImage(prompt){
+  showPanel({title:'படம்',kind:'text',content:'உருவாக்குகிறேன்…\n'+prompt});
+  const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(S.imgModel)+':generateContent',{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':S.key},body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{responseModalities:['TEXT','IMAGE']}})});
+  const j=await r.json();if(!r.ok)throw new Error((j.error&&j.error.message)||('HTTP '+r.status));
+  const parts=(j.candidates&&j.candidates[0]&&j.candidates[0].content&&j.candidates[0].content.parts)||[];
+  const p=parts.find(x=>x.inlineData||x.inline_data);if(!p)throw new Error('image வரல');
+  const d=p.inlineData||p.inline_data;showPanel({title:'படம்',kind:'image',content:'data:'+(d.mimeType||d.mime_type||'image/png')+';base64,'+d.data});
+  return{ok:true,note:'Image is now shown on screen'};
+}
+async function runTool(name,a){
+  switch(name){
+    case 'show_screen':showPanel({title:a.title,kind:a.kind,content:a.content});return{ok:true,note:'Shown on screen'};
+    case 'call_phone':{const n=digits(a.number);if(n.length<3)return{error:'invalid number'};addAction('📞 '+(a.name||n)+' அழை','tel:'+n,n);return{ok:true,note:'Call button shown; user must tap it'}}
+    case 'send_whatsapp':{const n=digits(a.number).replace('+','');const u='https://wa.me/'+(n?n:'')+'?text='+encodeURIComponent(a.text||'');addAction('💬 WhatsApp-ல திற',u,(a.text||'').slice(0,60));return{ok:true,note:'WhatsApp button shown; user must tap it and press send'}}
+    case 'send_sms':{const n=digits(a.number);addAction('✉️ SMS திற','sms:'+n+'?body='+encodeURIComponent(a.text||''),n);return{ok:true,note:'SMS button shown; user must tap it'}}
+    case 'open_website':{let u=String(a.url||'');if(!/^https:\/\//i.test(u))u='https://'+u.replace(/^http:\/\//i,'');try{u=new URL(u).href}catch(e){return{error:'bad url'}}addAction('🌐 திற',u,u);return{ok:true,note:'Link button shown; user must tap it'}}
+    case 'open_maps':addAction('🗺 Maps திற','https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(a.query||''),a.query);return{ok:true,note:'Maps button shown'};
+    case 'set_timer':{const sec=Math.max(1,Math.min(86400,+a.seconds||0));const lbl=a.label||'Timer';addLine('s','⏱ '+lbl+' — '+(sec>=60?Math.round(sec/60)+' நிமிடம்':sec+' வினாடி'));setTimeout(()=>{beep();toast('⏱ '+lbl+' முடிந்தது!',8000);addLine('s','⏱ '+lbl+' முடிந்தது');if(ws&&ready)ws.send(JSON.stringify({realtimeInput:{text:'[System] The timer "'+lbl+'" just finished. Tell the user briefly in Tamil.'}}))},sec*1000);return{ok:true,note:'Timer started (only works while this app stays open)'}}
+    case 'set_alarm':{const h=Math.max(0,Math.min(23,Math.floor(+a.hour)||0)),m=Math.max(0,Math.min(59,Math.floor(+a.minute)||0));const u='intent:#Intent;action=android.intent.action.SET_ALARM;i.android.intent.extra.alarm.HOUR='+h+';i.android.intent.extra.alarm.MINUTES='+m+';S.android.intent.extra.alarm.MESSAGE='+encodeURIComponent(a.label||'Alarm')+';end';addAction('⏰ Alarm '+String(h).padStart(2,'0')+':'+String(m).padStart(2,'0')+' வை',u,'Clock app திறக்கும்');return{ok:true,note:'Alarm button shown; user must tap it. May not work on every phone.'}}
+    case 'generate_image':return await genImage(String(a.prompt||''));
+  }
+  return{error:'unknown tool'};
+}
+
+/* ---------- Gemini Live session ---------- */
+let ws=null,attempts=[],ai=0,wakeLock=null,visionT=null,lastErr='';
+function sysText(){
+  const n=S.name;
+  if(S.mode==='translate')return 'You are '+n+', a live voice interpreter between Tamil and '+S.target+'. When the user speaks Tamil, say the translation in '+S.target+'. When you hear '+S.target+', say the translation in Tamil. Speak ONLY the translation, with no commentary, greetings or explanations. Speak Tamil clearly and naturally, the way educated native speakers talk.';
+  return 'You are '+n+', a personal voice assistant in the style of Jarvis. Your name is '+n+'. Talk with the user in natural, fluent, spoken Tamil (colloquial Tamil Nadu style, mixing in common English words the way people really speak, e.g. phone, message, app, battery). Pronounce Tamil clearly at a calm, steady pace. Keep spoken answers short and warm: 1-3 sentences unless the user asks for detail. If the user speaks English, answer in English unless asked to use Tamil. '
+  +'You can help with programming and general knowledge, explain things, and use tools. Use show_screen whenever the user wants to see something (tasks, lists, notes, code, a WhatsApp-style chat); for code, explain briefly by voice and put the full code on screen. Use generate_image when asked to make a picture. For calls, SMS, WhatsApp, websites, maps and alarms, a confirmation button appears in the app and the user has to tap it: say that, and never claim the action is already done. If camera images are being sent, you can see through the phone camera; describe what you see when asked.';
+}
+function buildAttempts(){
+  const ms=[];[S.good&&S.good.model,S.model,'gemini-3.8-live','gemini-2.5-flash-native-audio-preview-12-2025'].forEach(m=>{if(m&&!ms.includes(m))ms.push(m)});
+  attempts=[];
+  if(S.good)attempts.push(S.good);
+  ms.forEach(m=>{[true,false].forEach(sr=>{if(!attempts.some(a=>a.model===m&&a.search===sr))attempts.push({model:m,search:sr})})});
+  if(!S.search)attempts=attempts.filter(a=>!a.search||true).map(a=>Object.assign({},a,{search:false}));
+  attempts=attempts.filter((a,i,arr)=>arr.findIndex(b=>b.model===a.model&&b.search===a.search)===i).slice(0,5);
+}
+function buildSetup(a){
+  const setup={model:'models/'+a.model.replace(/^models\//,''),generationConfig:{responseModalities:['AUDIO'],speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:S.voice}}}},systemInstruction:{parts:[{text:sysText()}]},inputAudioTranscription:{},outputAudioTranscription:{}};
+  if(S.mode!=='translate'){setup.tools=[{functionDeclarations:FD}];if(a.search)setup.tools.push({googleSearch:{}})}
+  return{setup};
+}
+function micToWs(f){
+  if(!ready||!ws||ws.readyState!==1)return;
+  const chunks=(S.vcheck&&VP)?vgProcess(f):[f];
+  chunks.forEach(c=>ws.send(JSON.stringify({realtimeInput:{audio:{data:f32ToB64(c),mimeType:'audio/pcm;rate=16000'}}})));
+}
+async function startSession(){
+  if(live)return;
+  if(!S.key){openSheet();toast('முதல்ல API key போடுங்க');return}
+  if(wakeOn)wakeStop();
+  ensureOut();live=true;setState('connecting');vgReset();
+  try{await startMic(micToWs)}catch(e){toast('Mic அனுமதி கிடைக்கல');live=false;setState('idle');return}
+  try{wakeLock=await navigator.wakeLock.request('screen')}catch(e){}
+  buildAttempts();ai=0;lastErr='';connect();
+}
+function connect(){
+  const a=attempts[ai];let gotSetup=false;
+  $('chip').textContent='இணைக்கிறேன் '+(ai+1)+'/'+attempts.length;
+  const sock=new WebSocket('wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key='+encodeURIComponent(S.key));
+  ws=sock;
+  sock.onopen=()=>sock.send(JSON.stringify(buildSetup(a)));
+  sock.onmessage=async e=>{
+    if(sock!==ws)return;let t=e.data;if(typeof t!=='string')t=await t.text();let m;try{m=JSON.parse(t)}catch(x){return}
+    if(m.setupComplete){gotSetup=true;ready=true;S.good=a;save();setState('listening');addLine('s',S.name+' ready ('+a.model+')');startVision();return}
+    handle(m);
+  };
+  sock.onerror=()=>{};
+  sock.onclose=e=>{
+    if(sock!==ws)return;ready=false;lastErr=(e.code||'')+' '+(e.reason||'');
+    if(!gotSetup&&live){
+      const fatal=/api key|API_KEY|permission|quota|billing|expired|invalid/i.test(e.reason||'');
+      if(!fatal&&ai<attempts.length-1){ai++;setTimeout(()=>{if(live)connect()},300);return}
+      if(S.good&&attempts.length&&!fatal){S.good=null;save()}
+      endSession('இணைக்க முடியல: '+(lastErr.trim()||'network')+'. API key / இணையத்தை பாருங்க.',true);return;
+    }
+    endSession('Session முடிந்தது'+((e.reason)?': '+e.reason:''));
+  };
+}
+function handle(m){
+  if(m.serverContent){const sc=m.serverContent;
+    if(sc.interrupted){stopPlay();curA=null}
+    const parts=sc.modelTurn&&sc.modelTurn.parts||[];
+    parts.forEach(p=>{const d=p.inlineData||p.inline_data;if(d&&d.data)playPCM(d.data)});
+    if(sc.inputTranscription&&sc.inputTranscription.text){if(!curU)curU=addLine('u','');curU.textContent+=sc.inputTranscription.text;$('log').scrollTop=1e6}
+    if(sc.outputTranscription&&sc.outputTranscription.text){curU=null;if(!curA)curA=addLine('a','');curA.textContent+=sc.outputTranscription.text;$('log').scrollTop=1e6}
+    if(sc.turnComplete){curU=null;curA=null}
+  }
+  if(m.toolCall)runCalls(m.toolCall);
+  if(m.goAway)toast('Session விரைவில் முடியும். மறுபடி தொடங்குங்க.');
+}
+async function runCalls(tc){
+  const out=[];
+  for(const fc of tc.functionCalls||[]){let r;try{r=await runTool(fc.name,fc.args||{})}catch(err){r={error:String(err&&err.message||err)};toast('Tool பிழை: '+r.error,5000)}out.push({id:fc.id,name:fc.name,response:{result:r}})}
+  if(ws&&ws.readyState===1)ws.send(JSON.stringify({toolResponse:{functionResponses:out}}));
+}
+function endSession(msg,isErr){
+  live=false;ready=false;const s=ws;ws=null;try{s&&s.close()}catch(e){}
+  stopMic();stopPlay();stopVision();try{wakeLock&&wakeLock.release()}catch(e){}wakeLock=null;
+  $('vchip').style.display='none';curU=curA=null;setState('idle');
+  if(msg){toast(msg,isErr?7000:3000);addLine('s',msg)}
+  if(S.wake&&!wakeOn)setTimeout(wakeStart,500);
+}
+$('mic').onclick=()=>{if(live)endSession('நிறுத்தினேன்');else startSession()};
+$('bmode').onclick=()=>{S.mode=S.mode==='translate'?'assist':'translate';save();refreshTitle();toast(S.mode==='translate'?'Live மொழிபெயர்ப்பு: தமிழ் ↔ '+S.target:'உதவியாளர் mode');if(live){endSession();setTimeout(startSession,400)}};
+
+/* ---------- Camera, vision, AR hand tracking ---------- */
+let camOn=false,camStream=null,handLM=null,handBusy=false,lastVT=-1,grab=null,pinching=false;
+const vid=$('cam');
+async function startCam(){
+  try{camStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:S.facing,width:{ideal:1280},height:{ideal:720}},audio:false})}
+  catch(e){toast('Camera அனுமதி கிடைக்கல');return}
+  vid.srcObject=camStream;vid.style.transform=S.facing==='user'?'scaleX(-1)':'';$('stage').classList.add('cam');await vid.play().catch(()=>{});
+  camOn=true;$('bcam').classList.add('on');if(ready)startVision();
+  if(S.hands){try{if(!handLM){toast('கை tracking load ஆகுது…');await loadHands()}handLoop()}catch(e){toast('கை tracking load ஆகல: '+(e.message||e),5000)}}
+}
+function stopCam(){camOn=false;try{camStream&&camStream.getTracks().forEach(t=>t.stop())}catch(e){}camStream=null;vid.srcObject=null;$('stage').classList.remove('cam');$('bcam').classList.remove('on');$('cursor').style.display='none';grab=null;stopVision()}
+$('bcam').onclick=()=>camOn?stopCam():startCam();
+function startVision(){
+  stopVision();if(!camOn||!ready)return;
+  const cv=document.createElement('canvas');
+  visionT=setInterval(()=>{if(!camOn||!ready||!ws||ws.readyState!==1||vid.readyState<2)return;const w=512,h=Math.round(512*vid.videoHeight/vid.videoWidth)||288;cv.width=w;cv.height=h;cv.getContext('2d').drawImage(vid,0,0,w,h);const d=cv.toDataURL('image/jpeg',0.6).split(',')[1];ws.send(JSON.stringify({realtimeInput:{video:{data:d,mimeType:'image/jpeg'}}}))},1000);
+}
+function stopVision(){clearInterval(visionT);visionT=null}
+async function loadHands(){
+  const V='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
+  const vision=await import(V+'/vision_bundle.mjs');
+  const fs=await vision.FilesetResolver.forVisionTasks(V+'/wasm');
+  const mk=d=>vision.HandLandmarker.createFromOptions(fs,{baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task',delegate:d},runningMode:'VIDEO',numHands:1});
+  try{handLM=await mk('GPU')}catch(e){handLM=await mk('CPU')}
+}
+function handLoop(){
+  if(handBusy)return;handBusy=true;
+  const tick=()=>{
+    if(!camOn||!handLM||!S.hands){handBusy=false;$('cursor').style.display='none';return}
+    if(vid.readyState>=2&&vid.currentTime!==lastVT){lastVT=vid.currentTime;try{const r=handLM.detectForVideo(vid,performance.now());onHand(r.landmarks&&r.landmarks[0])}catch(e){}}
+    requestAnimationFrame(tick);
+  };tick();
+}
+function mapPt(l){
+  const st=$('stage').getBoundingClientRect(),W=st.width,H=st.height,vw=vid.videoWidth||W,vh=vid.videoHeight||H;
+  const sc=Math.max(W/vw,H/vh);let x=l.x*vw*sc-(vw*sc-W)/2,y=l.y*vh*sc-(vh*sc-H)/2;
+  if(S.facing==='user')x=W-x;return{x,y};
+}
+const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+function onHand(lm){
+  const cur=$('cursor');
+  if(!lm){cur.style.display='none';grab=null;pinching=false;return}
+  const p=mapPt(lm[8]);cur.style.display='block';cur.style.left=p.x+'px';cur.style.top=p.y+'px';
+  const ratio=dist(lm[4],lm[8])/(dist(lm[0],lm[9])+1e-6);
+  if(!pinching&&ratio<0.30)pinching=true;else if(pinching&&ratio>0.48)pinching=false;
+  cur.classList.toggle('pinch',pinching);
+  if(pinching){
+    if(!grab&&panel.classList.contains('show')){const r={x:panelPos.x,y:panelPos.y,w:panel.offsetWidth,h:panel.offsetHeight};
+      if(p.x>r.x-30&&p.x<r.x+r.w+30&&p.y>r.y-30&&p.y<r.y+r.h+30)grab={dx:p.x-r.x,dy:p.y-r.y}}
+    if(grab)placePanel(panelPos.x+((p.x-grab.dx)-panelPos.x)*0.5,panelPos.y+((p.y-grab.dy)-panelPos.y)*0.5);
+  }else grab=null;
+}
+
+/* ---------- Wake word (browser speech recognition, screen must be open) ---------- */
+let rec=null,wakeOn=false;
+const norm=s=>String(s).toLowerCase().replace(/[\s.,!?'"\-]/g,'');
+function wakeWords(){const w=[norm(S.name)];if(S.name==='ஐமேக்ஸ்')w.push('imax','ஐமேக்ஸ்','ஐமாக்ஸ்','ஐமேக்ஷ்','ஐமெக்ஸ்','aimax','imacs');return w.filter(Boolean)}
+function wakeStart(){
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR){toast('இந்த browser-ல பேர் சொல்லி எழுப்ப முடியாது (Chrome பயன்படுத்துங்க)');return}
+  if(live||wakeOn)return;wakeOn=true;ensureOut();
+  rec=new SR();rec.lang='ta-IN';rec.continuous=true;rec.interimResults=true;
+  rec.onresult=e=>{for(let i=e.resultIndex;i<e.results.length;i++){const t=norm(e.results[i][0].transcript);if(wakeWords().some(w=>t.includes(w))){wakeStop();startSession();return}}};
+  rec.onend=()=>{if(wakeOn&&!live){try{rec.start()}catch(e){}}};rec.onerror=()=>{};
+  try{rec.start()}catch(e){}
+  $('chip').textContent='பேர் சொல்லுங்க…';
+}
+function wakeStop(){wakeOn=false;const r=rec;rec=null;try{r&&r.stop()}catch(e){}if(!live)$('chip').textContent=STT.idle}
+$('bwake').onclick=()=>{S.wake=!S.wake;save();refreshTitle();if(S.wake){toast('"Hey '+S.name+'" சொன்னா எழுந்திருக்கும் (app திறந்திருக்கணும்)');wakeStart()}else wakeStop()};
+
+/* ---------- Settings ---------- */
+const VOICES=['Kore','Puck','Charon','Aoede','Fenrir','Leda','Orus','Zephyr'];
+VOICES.forEach(v=>{const o=document.createElement('option');o.value=v;o.textContent=v;$('s_voice').appendChild(o)});
+function syncSheet(){
+  $('s_key').value=S.key;$('s_name').value=S.name;$('s_voice').value=S.voice;$('s_mode').value=S.mode;$('s_target').value=S.target;
+  $('s_vcheck').checked=!!S.vcheck;$('s_thr').value=S.thr;$('thr_v').textContent=(+S.thr).toFixed(2);$('s_hands').checked=!!S.hands;$('s_facing').value=S.facing;$('s_search').checked=!!S.search;
+  $('s_model').value=S.model;$('s_img').value=S.imgModel;$('vp_state').textContent=VP?'குரல் பதிவு இருக்கு ✓':'இன்னும் பதிவு பண்ணல';
+}
+function openSheet(){syncSheet();$('sheet').classList.add('show')}
+function closeSheet(){
+  const n=$('s_name').value.trim();
+  S.key=$('s_key').value.trim();S.name=n||DEF.name;S.voice=$('s_voice').value;S.mode=$('s_mode').value;S.target=$('s_target').value.trim()||'English';
+  S.vcheck=$('s_vcheck').checked;S.thr=+$('s_thr').value;S.hands=$('s_hands').checked;S.facing=$('s_facing').value;S.search=$('s_search').checked;
+  S.model=$('s_model').value.trim()||DEF.model;S.imgModel=$('s_img').value.trim()||DEF.imgModel;
+  if(S.vcheck&&!VP){S.vcheck=false;toast('முதல்ல குரலை பதிவு பண்ணுங்க')}
+  S.good=null;save();refreshTitle();$('sheet').classList.remove('show');
+  if(live){endSession();setTimeout(startSession,400)}
+}
+$('bset').onclick=openSheet;$('b_close').onclick=closeSheet;$('b_enroll').onclick=enroll;
+$('s_thr').oninput=()=>{$('thr_v').textContent=(+$('s_thr').value).toFixed(2)};
+
+refreshTitle();setState('idle');
+if(!S.key)setTimeout(openSheet,300);
+if(location.protocol!=='https:'&&location.hostname!=='localhost')addLine('s','⚠ இது https link இல்ல. Mic வேலை செய்யாது.');
+if(S.wake)toast('👂 wake mode ON. தொட்டு தொடங்குங்க.');
+</script>
+
+<script>
+/* ---------- Holographic HUD (visual only – does not touch app logic) ---------- */
+(function(){
+'use strict';
+const cv=document.getElementById('hud'),g=cv.getContext('2d'),stage=document.getElementById('stage'),mic=document.getElementById('mic');
+const RM=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
+const COL={idle:[63,224,255],connecting:[160,220,255],listening:[70,255,182],speaking:[255,184,74]};
+let W=0,H=0,cx=0,cy=0,R=0,dpr=1;
+let col=COL.idle.slice(),lvl=0.12,spin=1,t0=performance.now();
+const TAU=Math.PI*2;
+
+function resize(){
+  dpr=Math.min(window.devicePixelRatio||1,2);
+  const r=stage.getBoundingClientRect();W=r.width;H=r.height;
+  cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);
+  g.setTransform(dpr,0,0,dpr,0,0);
+  cx=W/2;cy=H*0.42;R=Math.max(110,Math.min(W*0.46,H*0.34,200));
+  const m=Math.round(Math.max(78,Math.min(R*0.5,112)));
+  mic.style.left=cx+'px';mic.style.top=cy+'px';
+  mic.style.width=m+'px';mic.style.height=m+'px';mic.style.margin=(-m/2)+'px 0 0 '+(-m/2)+'px';
+  mic.style.fontSize=Math.round(m*0.33)+'px';
+}
+window.addEventListener('resize',resize);
+if(window.ResizeObserver)new ResizeObserver(resize).observe(stage);
+resize();
+
+const rgba=(a)=>'rgba('+(col[0]|0)+','+(col[1]|0)+','+(col[2]|0)+','+a+')';
+function arc(r,a0,a1,w,alpha){g.beginPath();g.arc(cx,cy,r,a0,a1);g.lineWidth=w;g.strokeStyle=rgba(alpha);g.stroke()}
+
+function frame(now){
+  requestAnimationFrame(frame);
+  const t=(now-t0)/1000,st=document.body.dataset.st||'idle';
+  /* ease colour, energy level and spin speed toward the current state */
+  const tc=COL[st]||COL.idle;for(let i=0;i<3;i++)col[i]+=(tc[i]-col[i])*0.08;
+  const tl=st==='speaking'?1:st==='listening'?0.5:st==='connecting'?0.3:0.12;
+  lvl+=(tl-lvl)*0.06;
+  const tsp=st==='connecting'?3.2:st==='speaking'?1.8:st==='listening'?1.2:0.6;
+  spin+=(tsp-spin)*0.05;
+  const k=RM?0.15:1,a=t*spin*k;
+
+  g.clearRect(0,0,W,H);
+
+  /* core glow */
+  const glow=g.createRadialGradient(cx,cy,R*0.1,cx,cy,R*1.12);
+  glow.addColorStop(0,rgba(0.30*(0.5+lvl*0.6)));glow.addColorStop(0.55,rgba(0.08+lvl*0.07));glow.addColorStop(1,rgba(0));
+  g.fillStyle=glow;g.beginPath();g.arc(cx,cy,R*1.12,0,TAU);g.fill();
+
+  /* outer ring + ticks */
+  arc(R,0,TAU,1.2,0.5);
+  g.save();g.translate(cx,cy);g.rotate(a*0.12);
+  for(let i=0;i<120;i++){
+    const ang=i/120*TAU,long=i%10===0,mid=i%5===0,len=long?11:mid?7:4;
+    g.beginPath();g.moveTo(Math.cos(ang)*(R+3),Math.sin(ang)*(R+3));g.lineTo(Math.cos(ang)*(R+3+len),Math.sin(ang)*(R+3+len));
+    g.lineWidth=long?1.6:1;g.strokeStyle=rgba(long?0.9:mid?0.55:0.3);g.stroke();
+  }
+  g.restore();
+
+  /* segmented heavy ring (counter-clockwise) */
+  for(let i=0;i<6;i++){const s=-a*0.35+i*TAU/6;arc(R*0.9,s,s+TAU/6*0.66,4,0.55+0.2*lvl)}
+
+  /* thin ring with three bright comets (clockwise) */
+  arc(R*0.79,0,TAU,0.8,0.28);
+  for(let i=0;i<3;i++){const s=a*0.7+i*TAU/3;arc(R*0.79,s,s+0.5,2.4,0.95)}
+
+  /* dashed ring */
+  g.save();g.setLineDash([2,7]);arc(R*0.71,0,TAU,1.2,0.45);g.restore();
+
+  /* radial equalizer ring – height follows state energy */
+  const N=84,r0=R*0.56;
+  g.lineCap='round';
+  for(let i=0;i<N;i++){
+    const ang=i/N*TAU-Math.PI/2+a*0.05;
+    let n=(Math.sin(i*0.37+t*3.1*k)+Math.sin(i*0.19-t*2.3*k)+Math.sin(i*0.91+t*5.3*k))/3;n=Math.abs(n);
+    let amp=R*0.04+n*R*0.17*lvl*(st==='speaking'?1.5:1);
+    if(st==='connecting'){const d=((i/N)-((t*0.9)%1)+1)%1;amp=R*0.03+Math.max(0,1-d*6)*R*0.14}
+    g.beginPath();g.moveTo(cx+Math.cos(ang)*r0,cy+Math.sin(ang)*r0);g.lineTo(cx+Math.cos(ang)*(r0+amp),cy+Math.sin(ang)*(r0+amp));
+    g.lineWidth=2.2;g.strokeStyle=rgba(0.45+0.5*Math.min(1,amp/(R*0.2)));g.stroke();
+  }
+  g.lineCap='butt';
+
+  /* inner halo hugging the mic button */
+  arc(R*0.5,0,TAU,1.4,0.55+0.3*Math.sin(t*2*k));
+
+  /* compass markers */
+  for(let i=0;i<4;i++){
+    const ang=i*TAU/4-Math.PI/2,x=cx+Math.cos(ang)*(R*1.0),y=cy+Math.sin(ang)*(R*1.0);
+    g.save();g.translate(x,y);g.rotate(ang+Math.PI/2);g.fillStyle=rgba(0.95);
+    g.beginPath();g.moveTo(0,-9);g.lineTo(-5,-17);g.lineTo(5,-17);g.closePath();g.fill();g.restore();
+  }
+
+  /* radar sweep while connecting / listening */
+  if((st==='connecting'||st==='listening')&&g.createConicGradient){
+    const sw=g.createConicGradient(a*1.4,cx,cy);
+    sw.addColorStop(0,rgba(0.0));sw.addColorStop(0.86,rgba(0.0));sw.addColorStop(1,rgba(st==='connecting'?0.32:0.16));
+    g.fillStyle=sw;g.beginPath();g.arc(cx,cy,R*0.88,0,TAU);g.fill();
+  }
+}
+requestAnimationFrame(frame);
+})();
+
+/* ---------- Install as app (works on GitHub Pages / any https host) ---------- */
+if('serviceWorker' in navigator&&location.protocol==='https:'){
+  window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{})});
+}
+</script>
+</body>
+</html>
